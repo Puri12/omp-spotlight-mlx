@@ -263,6 +263,10 @@ def main(model, host="127.0.0.1", prefer=None, cloud_url=None):
         from mlx_scorer import MLXScorer
 
         scorer = MLXScorer(folder, chosen.heads)
+    elif model.startswith("vulkan-"):
+        from vulkan_scorer import VulkanScorer
+
+        scorer = VulkanScorer(folder, chosen.heads, chosen.revision, server.report)
     else:
         from scorer import Scorer
 

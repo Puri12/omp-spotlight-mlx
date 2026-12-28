@@ -19,6 +19,8 @@ MODES: Final = ("raw", "lift", "both")
 class Ranking:
     """Backends supply features, concatenation, normalization and synchronization."""
 
+    window_tokens = WINDOW_TOKENS
+
     def __init__(self, folder: Path, heads_file: Path | None) -> None:
         from tokenizers import Tokenizer
 
@@ -44,7 +46,7 @@ class Ranking:
         window, used = [], 0
         for item, ids in zip(items, self.encode([item + "\n" for item in items]), strict=True):
             size = min(len(ids), MAX_ITEM_TOKENS)
-            if window and used + size > WINDOW_TOKENS:
+            if window and used + size > self.window_tokens:
                 yield window
                 window, used = [], 0
             window.append(item)

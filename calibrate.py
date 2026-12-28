@@ -2,6 +2,7 @@
 
 usage: calibrate.py [1.7B|granite-1B|3.5-0.8B|3.5-2B|granite-350M|0.6B|coder-1.5B|coder-0.5B]    (the first three rewrite the heads the server uses)
        calibrate.py mlx-qwen3-1.7b|mlx-minicpm5-1b-8bit   (use saved heads; append --heads-only to recalibrate)
+       calibrate.py vulkan-qwen3-1.7b  (use saved heads)
        calibrate.py mlx-sunbeam-{low,medium,high}[-8bit|-4bit]  (use released heads and query template)
        calibrate.py mlx-sunbeam-adaptive-4bit  (adaptive scorer on the Python/log benchmark)
 """
@@ -171,11 +172,12 @@ def saved_at_90(groups):
 def main():
     size = sys.argv[1] if len(sys.argv) > 1 else "1.7B"
     mlx = size.startswith("mlx-")
+    vulkan = size.startswith("vulkan-")
     sunbeam = size.startswith("mlx-sunbeam-")
     four_bit = sunbeam and size.endswith("-4bit")
     if sunbeam and sys.argv[2:]:
         sys.exit("Sunbeam does not support local head calibration")
-    model, revision, heads_file = (MODELS if mlx else SIZES)[size]
+    model, revision, heads_file = (MODELS if mlx or vulkan else SIZES)[size]
     folder = fetch(model, revision)
     rng = random.Random(7)
     calibration = samples(CALIBRATION_MODULES, CALIBRATION_FAILURES, rng)
@@ -195,6 +197,11 @@ def main():
                 return
             scorer = MLXScorer(folder, heads_file)
         stats, gpu = mx, mx.device_info()["device_name"]
+    elif vulkan:
+        from vulkan_scorer import VulkanScorer
+
+        scorer = VulkanScorer(folder, heads_file, revision)
+        gpu = scorer.device
     else:
         import torch
         from scorer import Scorer
@@ -203,12 +210,13 @@ def main():
         torch.cuda.empty_cache()
         scorer = Scorer(folder, heads_file)
         stats, gpu = torch.cuda, torch.cuda.get_device_name()
+    synchronize = scorer._synchronize if vulkan else stats.synchronize
     heldout = samples(HELDOUT_MODULES, HELDOUT_FAILURES, rng)
     # A held-out document must never hit a prefix left by the warmup.
     scorer.score(calibration[0][1] if four_bit else heldout[0][1], [PROBE])
     if mlx:
         stats.reset_peak_memory()
-    else:
+    elif not vulkan:
         stats.reset_peak_memory_stats()
     results, times, sizes, needed = {}, [], [], {}
     adaptive = size == ADAPTIVE
@@ -217,11 +225,11 @@ def main():
     for group, lines, question, gold in heldout:
         if adaptive:
             hits = scorer.student_hits
-        stats.synchronize()
+        synchronize()
         began = time.perf_counter()
         # Sunbeam wraps the question in its own trained query template.
         (scores,), tokens = scorer.score(lines, [question if sunbeam else PROBE.replace("{intent}", question)])
-        stats.synchronize()
+        synchronize()
         times.append((time.perf_counter() - began) * 1000)
         if adaptive:
             routes.append("student" if scorer.student_hits > hits else "medium")
@@ -239,7 +247,9 @@ def main():
             results.setdefault((group, name), []).append((auc(values, gold), recall_at_25))
             if name == "attention":
                 sample_recalls.append(recall_at_25)
-    if adaptive:
+    if vulkan:
+        print(f"\nheld-out: {len(heldout)} samples; layers run: {scorer.read_layers[-1] + 1}")
+    elif adaptive:
         print(f"\nheld-out: {len(heldout)} samples; student: {routes.count('student')}; Medium: {routes.count('medium')}")
     else:
         print(f"\nheld-out: {len(heldout)} samples; layers run: {len(scorer.model.layers)}")
@@ -249,12 +259,20 @@ def main():
         summary[f"{group} {name}"] = {"samples": len(rows), "auc": round(statistics.mean(aucs), 3), "recall_at_25": round(statistics.mean(recalls), 3)}
         print(f"{group:5} {name:10} n={len(rows):3} AUC {statistics.mean(aucs):.3f}  recall@25% {statistics.mean(recalls):.3f}")
     print(f"latency ms: median {statistics.median(times):.0f}, max {max(times):.0f}; tokens: median {statistics.median(sizes):.0f}, max {max(sizes)}")
-    peak = (stats.get_peak_memory() if mlx else stats.max_memory_allocated()) / 1e9
+    peak = (scorer.gpu_memory() if vulkan else stats.get_peak_memory() if mlx else stats.max_memory_allocated()) / 1e9
     print(f"peak VRAM {peak:.2f} GB")
     digits = 2 if four_bit else None
     facts = {"model": model, "revision": revision, "gpu": gpu,
              "median_ms": round(statistics.median(times), digits), "max_ms": round(max(times), digits),
              "peak_gpu_gb": round(peak, 2), "text_saved_at_90": saved_at_90(needed.values())}
+    if vulkan:
+        from vulkan_build import LLAMA_COMMIT
+        from vulkan_scorer import PRECISION, UBATCH_TOKENS
+
+        facts.update(llama_cpp=LLAMA_COMMIT, precision=PRECISION, ubatch=UBATCH_TOKENS, layers=scorer.read_layers[-1] + 1,
+                     heads=json.loads(heads_file.read_text()), times_ms=[round(t, 2) for t in times], tokens=sizes,
+                     recall_at_25_per_sample=sample_recalls, seed=7, over_5s=sum(t > 5000 for t in times),
+                     p95_ms=round(sorted(times)[math.ceil(len(times) * .95) - 1], 2))
     if mlx:
         facts.update(mlx=mx.__version__, python=sys.version.split()[0], layers=len(scorer.model.layers),
                      heads=f"L{scorer.depth}" if sunbeam else json.loads(heads_file.read_text()),

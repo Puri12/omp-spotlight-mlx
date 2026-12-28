@@ -122,17 +122,18 @@ uv run --frozen server.py --model mlx-sunbeam-medium-4bit
 
 ## 결과 확인과 재실행
 
-기록된 시간과 메모리, 워커와 추론 모듈의 SHA-256을 확인하려면 아래 명령을 실행합니다. 가중치를 다운로드하지 않습니다.
+기록된 시간과 메모리, 측정 당시 커밋(`52da06c`)의 워커와 추론 모듈 SHA-256을 확인하려면 아래 명령을 실행합니다. 가중치를 다운로드하지 않습니다.
 
 ```sh
 python3 - <<'PY'
-import hashlib, json, statistics
+import hashlib, json, statistics, subprocess
 from pathlib import Path
 p = Path('bench/results')
 a = json.loads((p / 'sunbeam-original-g32-queue-headroom-audit.json').read_text())
 w = json.loads((p / 'sunbeam-original-g32-worker-queue-headroom.json').read_text())
 for path, digest in a['module_sha256'].items():
-    assert hashlib.sha256(Path(path).read_bytes()).hexdigest() == digest, path
+    measured = subprocess.check_output(['git', 'show', f'52da06c:{path}'])
+    assert hashlib.sha256(measured).hexdigest() == digest, path
 print('fresh p50 (ms):', statistics.median(x['ms'] for x in w['measurements']))
 print('max observed (MB):', round(a['max_observed_mb'], 2))
 for name, run in a['quality'].items():
@@ -142,7 +143,34 @@ PY
 
 표준 평가를 직접 실행하려면 `uv run --frozen calibrate.py mlx-sunbeam-medium-4bit`를 사용합니다. 이 명령은 `bench/results/model-mlx-sunbeam-medium-4bit-optimized.json`을 덮어씁니다. 별도 워커의 응답 메모리나 JS 평가 자료를 다시 생성하는 명령은 아닙니다. 원래의 JS 입력 모음은 이 저장소에 포함하지 않았습니다.
 
+## Linux에서 Vulkan으로 실행하기
+
+CUDA가 없는 Linux GPU에서는 `vulkan-qwen3-1.7b` 또는 `vulkan-qwen3-0.6b`를 선택합니다. [llama.cpp](https://github.com/ggml-org/llama.cpp)의 Vulkan 백엔드가 필요한 층까지만 계산하고, 선택된 head의 쿼리와 키를 받아 [vulkan_scorer.py](vulkan_scorer.py)가 줄별 점수를 만듭니다. GPU를 찾지 못하면 CPU로 넘어가지 않고 종료합니다. Sunbeam은 Vulkan으로 이식하지 않았습니다.
+
+처음 실행할 때 고정한 커밋의 llama.cpp를 받아 빌드하고 모델을 GGUF로 변환합니다. 결과는 `~/.cache/omp-local-spotlight`에만 저장합니다. `git`, `cmake`, `ninja`, C++ 컴파일러, `glslc`와 Vulkan 헤더가 필요합니다.
+
+```sh
+uv sync --locked
+uv run --frozen server.py --model vulkan-qwen3-1.7b
+```
+
+### MacBook Pro M1 Max 측정
+
+Linux 7.3.0, Mesa 27.0.0-devel의 Borealis 드라이버에서 표준 평가 161건을 실행했습니다.
+
+| 모델 | Recall@25% | 중앙값 / p95 / 최대 | GPU 메모리 |
+| --- | ---: | ---: | ---: |
+| [Qwen3 1.7B](bench/results/model-vulkan-qwen3-1.7b.json) | 88.19% | 1,391 / 2,767 / 3,312ms | 4.94GB |
+| [Qwen3 0.6B](bench/results/model-vulkan-qwen3-0.6b.json) | 86.59% | 893 / 1,913 / 2,266ms | 2.86GB |
+
+- 1.7B 서버의 HTTP 왕복은 문서 12건에서 새 문서 중앙값 1,397ms, 같은 문서의 다른 질문 45ms였습니다. 토큰 창 하나(4,000토큰)를 넘는 문서는 후속 질문에서도 다시 계산합니다.
+- 같은 문서 2건에서 PyTorch CPU(FP32)는 15.3초와 18.5초, GPU는 1.4초와 1.5초였습니다. 두 결과의 1위 줄은 같았고 순위 상관은 0.999 이상이었습니다.
+- **약 16,000토큰인 `smoke.py`의 긴 입력은 이 장치에서 omp의 5초 제한을 넘깁니다.** 1.7B는 9.2초, 0.6B는 6.6초가 걸리므로 서버는 중간에 포기하고 `too_slow`를 돌려줍니다. 1.7B에서 6,768토큰 입력은 3.9초에 끝났습니다.
+- 창을 8,000토큰에서 4,000토큰으로 줄여도 Recall은 같았고, 2,000토큰에서는 약 2%p 낮아졌습니다.
+
 ## 출처와 라이선스
+
+이 포크는 원본에 Linux용 Vulkan 백엔드(`vulkan_*`)를 추가하고, 이를 연결하도록 확장, 서버, 모델 목록, 순위 창, 평가 스크립트와 의존성을 수정했습니다. 추가한 코드는 MIT 라이선스를 따르며 Sunbeam 코드는 수정하지 않았습니다.
 
 - [Snazzie/omp-local-spotlight-ranking](https://github.com/Snazzie/omp-local-spotlight-ranking/tree/b4ca1c184d9fe8797e60cfa8ed6656d58b0b305a)의 확장과 로컬 서버를 기반으로 만들었습니다. 원본의 [MIT 저작권 고지](LICENSE)를 보존했습니다.
 - [Alexander Nicholson의 Sunbeam 1 Tiny](https://huggingface.co/alexandernicholson/sunbeam-1-tiny/tree/a6d6fd088b6dd351fcf74deec42318e86d4e2c72)와 [원본 추론 코드](https://huggingface.co/alexandernicholson/sunbeam-1-tiny/blob/a6d6fd088b6dd351fcf74deec42318e86d4e2c72/inference.py)를 MLX로 이식했습니다. 모델, 이식 코드와 파생물에는 [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) 조건을 따릅니다. 원본의 MIT 고지가 이 조건을 대체하지 않습니다.

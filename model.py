@@ -31,6 +31,11 @@ if sys.platform == "darwin" and platform.machine() == "arm64":
     for suffix in ("", "-8bit", "-4bit"):
         for level in ("low", "medium", "high"):
             MODELS[f"mlx-sunbeam-{level}{suffix}"] = sunbeam
+if sys.platform == "linux":
+    MODELS["vulkan-qwen3-1.7b"] = MODELS[DEFAULT]
+    MODELS["vulkan-qwen3-0.6b"] = Model(
+        "Qwen/Qwen3-0.6B-Base", "da87bfb608c14b7cf20ba1ce41287e8de496c0cd", HERE / "bench" / "results" / "heads-0.6B.json"
+    )
 FILES = ("config.json", "tokenizer.json", "tokenizer_config.json", "vocab.json", "merges.txt")
 WEIGHTS = ("model.safetensors",)
 QWEN35_WEIGHTS = ("model.safetensors.index.json", "model.safetensors-00001-of-00001.safetensors")

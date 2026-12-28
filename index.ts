@@ -48,15 +48,30 @@ const MLX_MODELS = [
 		})),
 	),
 ] as const;
+const supportsVulkan = process.platform === "linux";
+const VULKAN_MODELS = [
+	{
+		value: "vulkan-qwen3-1.7b",
+		label: "Qwen3 1.7B (Vulkan)",
+		description: "For Linux GPUs without CUDA, such as Apple Silicon; 3.4 GB download, 4.9 GB of GPU memory, and the first start builds llama.cpp",
+	},
+	{
+		value: "vulkan-qwen3-0.6b",
+		label: "Qwen3 0.6B (Vulkan)",
+		description: "Faster, but misses slightly more lines; 1.2 GB download, 2.9 GB of GPU memory, and the first start builds llama.cpp",
+	},
+];
 const LOCAL_MODELS = [
 	{ value: "qwen3-1.7b", label: "Qwen3 1.7B", description: "Fewest new tokens in the omp benchmark; 3.4 GB download, 3.6 GB of GPU memory" },
 	{ value: "granite-4.0-1b", label: "Granite 4.0 1B", description: "Finds slightly more of the relevant lines, but slower; 3.3 GB download, 3.4 GB of GPU memory" },
 	{ value: "qwen3.5-0.8b", label: "Qwen3.5 0.8B", description: "Misses more lines; 1.7 GB download, 2 GB of GPU memory" },
+	...(supportsVulkan ? VULKAN_MODELS : []),
 	...(supportsMLX ? MLX_MODELS : []),
 ];
 const isMLX = (model: string) => MLX_MODELS.some(({ value }) => value === model);
-// A saved MLX choice is still local if the settings move to another machine.
-const isLocal = (model: string) => isMLX(model) || LOCAL_MODELS.some(({ value }) => value === model);
+const isVulkan = (model: string) => VULKAN_MODELS.some(({ value }) => value === model);
+// A saved MLX or Vulkan choice is still local if the settings move to another machine.
+const isLocal = (model: string) => isMLX(model) || isVulkan(model) || LOCAL_MODELS.some(({ value }) => value === model);
 
 /**
  * The choices /settings offers: the local models, then what the signed-in providers offer now. The
@@ -221,11 +236,12 @@ async function sendPreferred(preferred: string): Promise<void> {
 	if (response?.status === 400) throw new Error((await response.json()).message);
 }
 
-async function needsSync(mlx: boolean): Promise<boolean> {
+async function needsSync(model: string): Promise<boolean> {
 	if (!fs.existsSync(PYTHON)) return true;
-	if (!mlx) return false;
-	// Environments created before MLX support can have Python but no mlx-lm.
-	const probe = "from importlib.util import find_spec; raise SystemExit(find_spec('mlx_lm') is None)";
+	// Environments created before MLX or Vulkan support can have Python but not these.
+	const needed = isMLX(model) ? "mlx_lm" : isVulkan(model) ? "sentencepiece" : undefined;
+	if (!needed) return false;
+	const probe = `from importlib.util import find_spec; raise SystemExit(find_spec('${needed}') is None)`;
 	return (await run(PYTHON, ["-I", "-c", probe], false).exited) !== 0;
 }
 
@@ -235,8 +251,8 @@ async function launch(
 	show: (detail: string) => void,
 	registry: Registry,
 ): Promise<void> {
-	const mlx = isMLX(model);
-	if (mlx && !supportsMLX) throw new RangeError(`${model} requires macOS on Apple Silicon. Choose another model in /settings.`);
+	if (isMLX(model) && !supportsMLX) throw new RangeError(`${model} requires macOS on Apple Silicon. Choose another model in /settings.`);
+	if (isVulkan(model) && !supportsVulkan) throw new RangeError(`${model} requires Linux. Choose another model in /settings.`);
 	const mine = generation;
 	let found = await serverState(origin);
 	if (found && mayReplace && runningModel !== model) {
@@ -250,7 +266,7 @@ async function launch(
 	if (found === "ready") return;
 	if (found) return waitUntilReady(origin, mine, show);
 	const endpoint = cloud ? await resolveCloud(model, registry) : undefined;
-	if (await needsSync(mlx)) {
+	if (await needsSync(model)) {
 		show("installing");
 		const result = await run("uv", ["sync"], false).exited;
 		if (result !== 0) throw new Error(`uv sync failed (${result}); see ${LOG}`);
