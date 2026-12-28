@@ -1,0 +1,136 @@
+{
+ "module_sha256": {
+  "sunbeam_worker.py": "4dfce2b00e72a27797f87eb62804a813d32a450a2efe00a56663c4ba43cb83ba",
+  "sunbeam_kv.py": "e8005b15d0ef96736bda6e63c1ea886f84fe561db3898cac15c5a82d5bf652c4",
+  "sunbeam_gates.py": "171d58d6ac8e3e92e1b2f396f8a92f15708ccf13472005a67b9672d0d5f1323d",
+  "model.py": "c2f8aae82f24ed776369779e998d2ee2e7415db94794ea77356bc42f2692741d",
+  "ranking.py": "82b963b6a54d3955595757b683055bbb96e15ab90d4bdcadcaca90a3b71ec8a3",
+  "sunbeam_pack.py": "464028960112cb82937671ff813611a25d0f34274ca71699621cf85a972c92f3",
+  "sunbeam_mlx.py": "aab2deb2b9e4e7c8d7022d968057fda58f407adb2de0b801b9ac3c357e788e2c",
+  "sunbeam_layers.py": "42c8bdcc7cfce7b166f2fd2502a7516d4afd58ce9c43dfb203146cf259af0c93",
+  "sunbeam_readout.py": "025f70cd1031b784abb2146d766698492a05ffa8c3cb12b78feeaac9924ac810",
+  "sunbeam_stats.py": "cc2106520ab7ae83959d806ee51e84272edf4bded67420df185da4ae4e744a29",
+  "sunbeam_tokenizer.py": "3a4ce21cec25e7faf50bb4406eb23dde04d8cd36c7a8a9992669c08205d54d8d",
+  "sunbeam_tokenizer_metal.py": "9b61e08c2f9dde2703a0f6678c55b38cdaf8eba78123bd04e64b7acb6a774664"
+ },
+ "precision": "affine-4bit-g32-fit4",
+ "revision": "a6d6fd088b6dd351fcf74deec42318e86d4e2c72",
+ "holdout_sha256": "38a7961b986eb2f84c97c40db952ed908fb6692ef3603586d94e93ce1568afdb",
+ "changed": [
+  "sunbeam_worker.py"
+ ],
+ "fresh_n": 161,
+ "fresh_p50": 232.684,
+ "fresh_p95": 462.997,
+ "target_ms": 24.291,
+ "fresh_under": 0,
+ "fresh_max_mb": 155.71,
+ "stress_n": 384,
+ "stress_max_mb": 156.91,
+ "stress_over": 0,
+ "max_observed_mb": 156.99287999999999,
+ "cap_mb": 161.7003912,
+ "observed_mlx_peak_bytes": 326093744,
+ "peak_cap_bytes": 385656938.6,
+ "quality": {
+  "standard": {
+   "n": 161,
+   "p50_ms": 237.606,
+   "p95_ms": 474.067,
+   "max_mb": 156.6,
+   "over": 0,
+   "max_abs_delta": 2.980232238769531e-07,
+   "recall_changes": 0,
+   "top1_changes": 0,
+   "quality": {
+    "code": {
+     "recall": 0.9072914472734988,
+     "auc": 0.9343199977349906,
+     "overlap": 1.0,
+     "mae": 5.618209419655349e-09,
+     "top1": 1.0
+    },
+    "all": {
+     "recall": 0.921971967928012,
+     "auc": 0.9405118196296386,
+     "overlap": 1.0,
+     "mae": 3.5744974935391896e-09,
+     "top1": 1.0
+    },
+    "line": {
+     "recall": 0.8852459016393442,
+     "auc": 0.9077592274976829,
+     "overlap": 1.0,
+     "mae": 3.2888397723605766e-09,
+     "top1": 1.0
+    },
+    "log": {
+     "recall": 1.0,
+     "auc": 0.9997472554728418,
+     "overlap": 1.0,
+     "mae": 9.44557629162335e-10,
+     "top1": 1.0
+    },
+    "saved": 79.5
+   }
+  },
+  "js_eval": {
+   "n": 160,
+   "p50_ms": 251.8395,
+   "p95_ms": 361.11,
+   "max_mb": 156.26,
+   "over": 0,
+   "max_abs_delta": 2.384185791015625e-07,
+   "recall_changes": 0,
+   "top1_changes": 0,
+   "quality": {
+    "js": {
+     "recall": 0.7068072552447552,
+     "auc": 0.7999715562243116,
+     "overlap": 1.0,
+     "mae": 5.31915382122191e-09,
+     "top1": 1.0
+    },
+    "all": {
+     "recall": 0.8044244470806972,
+     "auc": 0.8645700797290237,
+     "overlap": 1.0,
+     "mae": 3.84371634527904e-09,
+     "top1": 1.0
+    },
+    "ts": {
+     "recall": 0.6524181547619048,
+     "auc": 0.7572046860686878,
+     "overlap": 1.0,
+     "mae": 4.192692615525289e-09,
+     "top1": 1.0
+    },
+    "search": {
+     "recall": 0.7197420634920635,
+     "auc": 0.8318892807283568,
+     "overlap": 1.0,
+     "mae": 6.086232822574736e-09,
+     "top1": 1.0
+    },
+    "json": {
+     "recall": 1.0,
+     "auc": 0.9838997425865978,
+     "overlap": 1.0,
+     "mae": 7.482183305517907e-10,
+     "top1": 1.0
+    },
+    "error": {
+     "recall": 0.943154761904762,
+     "auc": 0.9498851330371617,
+     "overlap": 1.0,
+     "mae": 2.872284136521484e-09,
+     "top1": 1.0
+    },
+    "saved": 27.5
+   }
+  }
+ },
+ "memory_observed_pass": true,
+ "latency_pass": false,
+ "method": "Private queue pressure release above 150 MiB. Source-matched: actual 161 fresh, 384 forward+reverse stress, 211 simultaneous MLX+process measurements, original references on standard and JS with decoded inputs, all original depths recovery. Samples overlap. Immediate physical in MB measured by parent on receipt. Not a universal guarantee. No reuse substitution."
+}

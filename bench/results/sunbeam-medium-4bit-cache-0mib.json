@@ -1,0 +1,324 @@
+{
+ "bits": 4,
+ "level": "medium",
+ "cache_limit_mib": 0,
+ "default_limit_bytes": 65283502899,
+ "holdout_sha256": "38a7961b986eb2f84c97c40db952ed908fb6692ef3603586d94e93ce1568afdb",
+ "storage": {
+  "backbone_bytes": 1303318046,
+  "embedding_bytes": 981467136,
+  "head_bytes": 190208,
+  "quantized_modules": 138
+ },
+ "warm": {
+  "physical_bytes": 1601226096,
+  "resident_bytes": 512802816,
+  "mlx_active_bytes": 1303625794,
+  "mlx_cache_bytes": 0,
+  "mlx_peak_bytes": 5685726806
+ },
+ "end": {
+  "physical_bytes": 1617003912,
+  "resident_bytes": 529448960,
+  "mlx_active_bytes": 1303625794,
+  "mlx_cache_bytes": 0,
+  "mlx_peak_bytes": 3503081857
+ },
+ "clear": {
+  "physical_bytes": 1617003912,
+  "resident_bytes": 529448960,
+  "mlx_active_bytes": 1303625794,
+  "mlx_cache_bytes": 0,
+  "mlx_peak_bytes": 3503081857
+ },
+ "samples": [
+  {
+   "i": 58,
+   "ms": 306.31,
+   "recall": 0.8064516129032258,
+   "mem": {
+    "physical_bytes": 1602766216,
+    "resident_bytes": 514588672,
+    "mlx_active_bytes": 1303625794,
+    "mlx_cache_bytes": 0,
+    "mlx_peak_bytes": 2454633663
+   }
+  },
+  {
+   "i": 82,
+   "ms": 250.2,
+   "recall": 1.0,
+   "mem": {
+    "physical_bytes": 1602946416,
+    "resident_bytes": 514899968,
+    "mlx_active_bytes": 1303625794,
+    "mlx_cache_bytes": 0,
+    "mlx_peak_bytes": 2454633663
+   }
+  },
+  {
+   "i": 124,
+   "ms": 240.45,
+   "recall": 1.0,
+   "mem": {
+    "physical_bytes": 1603356016,
+    "resident_bytes": 515473408,
+    "mlx_active_bytes": 1303625794,
+    "mlx_cache_bytes": 0,
+    "mlx_peak_bytes": 2454633663
+   }
+  },
+  {
+   "i": 74,
+   "ms": 196.38,
+   "recall": 1.0,
+   "mem": {
+    "physical_bytes": 1604961648,
+    "resident_bytes": 516849664,
+    "mlx_active_bytes": 1303625794,
+    "mlx_cache_bytes": 0,
+    "mlx_peak_bytes": 2454633663
+   }
+  },
+  {
+   "i": 44,
+   "ms": 102.38,
+   "recall": 0.8125,
+   "mem": {
+    "physical_bytes": 1605109104,
+    "resident_bytes": 517144576,
+    "mlx_active_bytes": 1303625794,
+    "mlx_cache_bytes": 0,
+    "mlx_peak_bytes": 2454633663
+   }
+  },
+  {
+   "i": 65,
+   "ms": 257.64,
+   "recall": 1.0,
+   "mem": {
+    "physical_bytes": 1606321544,
+    "resident_bytes": 518324224,
+    "mlx_active_bytes": 1303625794,
+    "mlx_cache_bytes": 0,
+    "mlx_peak_bytes": 2454633663
+   }
+  },
+  {
+   "i": 159,
+   "ms": 230.02,
+   "recall": 1.0,
+   "mem": {
+    "physical_bytes": 1605993840,
+    "resident_bytes": 518160384,
+    "mlx_active_bytes": 1303625794,
+    "mlx_cache_bytes": 0,
+    "mlx_peak_bytes": 2454633663
+   }
+  },
+  {
+   "i": 101,
+   "ms": 188.4,
+   "recall": 1.0,
+   "mem": {
+    "physical_bytes": 1606763912,
+    "resident_bytes": 518914048,
+    "mlx_active_bytes": 1303625794,
+    "mlx_cache_bytes": 0,
+    "mlx_peak_bytes": 2454633663
+   }
+  },
+  {
+   "i": 132,
+   "ms": 501.65,
+   "recall": 1.0,
+   "mem": {
+    "physical_bytes": 1607681392,
+    "resident_bytes": 519520256,
+    "mlx_active_bytes": 1303625794,
+    "mlx_cache_bytes": 0,
+    "mlx_peak_bytes": 3250178257
+   }
+  },
+  {
+   "i": 15,
+   "ms": 103.35,
+   "recall": 0.7037037037037037,
+   "mem": {
+    "physical_bytes": 1608566128,
+    "resident_bytes": 520421376,
+    "mlx_active_bytes": 1303625794,
+    "mlx_cache_bytes": 0,
+    "mlx_peak_bytes": 3250178257
+   }
+  },
+  {
+   "i": 39,
+   "ms": 234.0,
+   "recall": 0.75,
+   "mem": {
+    "physical_bytes": 1609516400,
+    "resident_bytes": 521486336,
+    "mlx_active_bytes": 1303625794,
+    "mlx_cache_bytes": 0,
+    "mlx_peak_bytes": 3250178257
+   }
+  },
+  {
+   "i": 156,
+   "ms": 520.97,
+   "recall": 1.0,
+   "mem": {
+    "physical_bytes": 1610073456,
+    "resident_bytes": 522207232,
+    "mlx_active_bytes": 1303625794,
+    "mlx_cache_bytes": 0,
+    "mlx_peak_bytes": 3347220641
+   }
+  },
+  {
+   "i": 148,
+   "ms": 294.68,
+   "recall": 1.0,
+   "mem": {
+    "physical_bytes": 1610270064,
+    "resident_bytes": 522338304,
+    "mlx_active_bytes": 1303625794,
+    "mlx_cache_bytes": 0,
+    "mlx_peak_bytes": 3347220641
+   }
+  },
+  {
+   "i": 122,
+   "ms": 521.7,
+   "recall": 1.0,
+   "mem": {
+    "physical_bytes": 1610237296,
+    "resident_bytes": 522846208,
+    "mlx_active_bytes": 1303625794,
+    "mlx_cache_bytes": 0,
+    "mlx_peak_bytes": 3503081857
+   }
+  },
+  {
+   "i": 116,
+   "ms": 346.96,
+   "recall": 1.0,
+   "mem": {
+    "physical_bytes": 1611793800,
+    "resident_bytes": 524320768,
+    "mlx_active_bytes": 1303625794,
+    "mlx_cache_bytes": 0,
+    "mlx_peak_bytes": 3503081857
+   }
+  },
+  {
+   "i": 8,
+   "ms": 215.57,
+   "recall": 0.45,
+   "mem": {
+    "physical_bytes": 1612399984,
+    "resident_bytes": 524943360,
+    "mlx_active_bytes": 1303625794,
+    "mlx_cache_bytes": 0,
+    "mlx_peak_bytes": 3503081857
+   }
+  },
+  {
+   "i": 138,
+   "ms": 475.56,
+   "recall": 1.0,
+   "mem": {
+    "physical_bytes": 1612367216,
+    "resident_bytes": 524861440,
+    "mlx_active_bytes": 1303625794,
+    "mlx_cache_bytes": 0,
+    "mlx_peak_bytes": 3503081857
+   }
+  },
+  {
+   "i": 1,
+   "ms": 217.81,
+   "recall": 0.7857142857142857,
+   "mem": {
+    "physical_bytes": 1613563248,
+    "resident_bytes": 525991936,
+    "mlx_active_bytes": 1303625794,
+    "mlx_cache_bytes": 0,
+    "mlx_peak_bytes": 3503081857
+   }
+  },
+  {
+   "i": 28,
+   "ms": 236.29,
+   "recall": 1.0,
+   "mem": {
+    "physical_bytes": 1614447984,
+    "resident_bytes": 526843904,
+    "mlx_active_bytes": 1303625794,
+    "mlx_cache_bytes": 0,
+    "mlx_peak_bytes": 3503081857
+   }
+  },
+  {
+   "i": 11,
+   "ms": 255.62,
+   "recall": 1.0,
+   "mem": {
+    "physical_bytes": 1615021424,
+    "resident_bytes": 527417344,
+    "mlx_active_bytes": 1303625794,
+    "mlx_cache_bytes": 0,
+    "mlx_peak_bytes": 3503081857
+   }
+  },
+  {
+   "i": 110,
+   "ms": 240.47,
+   "recall": 0.0,
+   "mem": {
+    "physical_bytes": 1615758704,
+    "resident_bytes": 528121856,
+    "mlx_active_bytes": 1303625794,
+    "mlx_cache_bytes": 0,
+    "mlx_peak_bytes": 3503081857
+   }
+  },
+  {
+   "i": 107,
+   "ms": 233.26,
+   "recall": 1.0,
+   "mem": {
+    "physical_bytes": 1616053616,
+    "resident_bytes": 528515072,
+    "mlx_active_bytes": 1303625794,
+    "mlx_cache_bytes": 0,
+    "mlx_peak_bytes": 3503081857
+   }
+  },
+  {
+   "i": 67,
+   "ms": 243.58,
+   "recall": 1.0,
+   "mem": {
+    "physical_bytes": 1617102192,
+    "resident_bytes": 529498112,
+    "mlx_active_bytes": 1303625794,
+    "mlx_cache_bytes": 0,
+    "mlx_peak_bytes": 3503081857
+   }
+  },
+  {
+   "i": 141,
+   "ms": 169.13,
+   "recall": 1.0,
+   "mem": {
+    "physical_bytes": 1617003912,
+    "resident_bytes": 529448960,
+    "mlx_active_bytes": 1303625794,
+    "mlx_cache_bytes": 0,
+    "mlx_peak_bytes": 3503081857
+   }
+  }
+ ]
+}

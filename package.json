@@ -1,0 +1,14 @@
+{
+	"name": "omp-spotlight-mlx",
+	"version": "0.5.1",
+	"private": true,
+	"type": "module",
+	"omp": {
+		"description": "Rank tool output locally with Sunbeam 1 Tiny and MLX on Apple Silicon",
+		"extensions": [
+			"./index.ts"
+		]
+	},
+	"description": "Local Spotlight ranking for omp with a 4-bit MLX runtime and measured Apple Silicon benchmarks",
+	"license": "(MIT AND CC-BY-NC-SA-4.0)"
+}

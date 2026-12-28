@@ -1,0 +1,114 @@
+"""Lossless storage for long Sunbeam document KV pairs on Metal."""
+
+from functools import cache
+
+import mlx.core as mx
+
+
+@cache
+def _pack():
+    # One SIMD group packs 256 words into 96 uints plus 16 exception bytes.
+    # Four bits hold the exponent minus 115, or 15 for a verbatim exponent.
+    return mx.fast.metal_kernel(
+        name="sunbeam_compact_kv",
+        input_names=["src"],
+        output_names=["codes", "failed"],
+        source="""
+            uint tid = thread_position_in_grid.x, group = tid / 32, lane = tid % 32;
+            uint base = group * 100, words[8], exponents[8], count = 0;
+            for (uint j = 0; j < 8; ++j) {
+                uint word = src[group * 256 + j * 32 + lane];
+                uint e = (word >> 7) & 255, code = min(e - 115u, 15u);
+                words[j] = (word & 127) | ((word >> 8) & 128) | (code << 8);
+                exponents[j] = e;
+                count += code == 15;
+            }
+            uint pos = simd_prefix_exclusive_sum(count);
+            if (lane == 31) failed[group] = pos + count > 16;
+            device uchar *extra = reinterpret_cast<device uchar*>(codes + base + 96);
+            for (uint j = 0; j < 8; ++j) {
+                if ((words[j] >> 8) == 15 && pos < 16) extra[pos++] = uchar(exponents[j]);
+            }
+            // Two 32-bit words hold 2 2/3 codes each. The third holds both remainders.
+            for (uint j = 0; j < 2; ++j) {
+                uint i = 4 * j;
+                codes[base + 32 * j + lane] = words[i] | (words[i+1] << 12) | ((words[i+2] & 255) << 24);
+            }
+            codes[base + 64 + lane] = (words[2] >> 8) | (words[3] << 4)
+                                    | ((words[6] >> 8) << 16) | (words[7] << 20);
+        """,
+    )
+
+
+def compact_kv(layers: dict[int, mx.array]) -> None:
+    """Replace only full, reusable KV pairs. A single overflowing block keeps its layer raw."""
+    if mx.default_device() != mx.gpu or not mx.metal.is_available():
+        return
+    pending = {}
+    for index, pair in layers.items():
+        # Sliding windows are short. The exit layer has a key but no value.
+        if pair.ndim != 5 or pair.shape[-2] < 4096 or pair.shape[-1] != 512 or pair.dtype != mx.bfloat16:
+            continue
+        groups = pair.size // 256
+        packed, failed = _pack()(
+            inputs=[pair.view(mx.uint16)], grid=(groups * 32, 1, 1), threadgroup=(128, 1, 1),
+            output_shapes=[(*pair.shape[:-1], 200), (groups,)], output_dtypes=[mx.uint32, mx.uint8],
+        )
+        pending[index] = packed, mx.max(failed)
+    if pending:
+        flags = mx.stack([flag for _, flag in pending.values()]).tolist()
+        for (index, (packed, _)), failed in zip(pending.items(), flags, strict=True):
+            if not failed:
+                layers[index] = packed
+
+
+@cache
+def _unpack_join():
+    return mx.fast.metal_kernel(
+        name="sunbeam_expand_kv_two",
+        input_names=["pair", "keys", "values"],
+        output_names=["kout", "vout"],
+        source="""
+            uint tid = thread_position_in_grid.x, group = tid / 32, lane = tid % 32;
+            uint part = thread_position_in_grid.y;
+            uint blocks = pair_shape[3] * 2;
+            const device uint *codes = pair + part * blocks * 100;
+            const device ushort *suffix = part ? values : keys;
+            device ushort *out = part ? vout : kout;
+            if (group >= blocks) {
+                for (uint j = 0; j < 8; ++j)
+                    out[group * 256 + j * 32 + lane] = suffix[(group - blocks) * 256 + j * 32 + lane];
+                return;
+            }
+            uint base = group * 100, both = codes[base + 64 + lane], words[8];
+            for (uint j = 0; j < 2; ++j) {
+                uint word = codes[base + j * 32 + lane], rest = both >> (16 * j);
+                words[j*4] = word & 4095;
+                words[j*4+1] = (word >> 12) & 4095;
+                words[j*4+2] = (word >> 24) | ((rest & 15) << 8);
+                words[j*4+3] = (rest >> 4) & 4095;
+            }
+            uint count = 0;
+            for (uint j = 0; j < 8; ++j) count += (words[j] >> 8) == 15;
+            uint pos = simd_prefix_exclusive_sum(count);
+            const device uchar *extra = reinterpret_cast<const device uchar*>(codes + base + 96);
+            for (uint j = 0; j < 8; ++j) {
+                uint e = words[j] >> 8;
+                e = e == 15 ? uint(extra[pos++]) : e + 115;
+                out[group * 256 + j * 32 + lane] = ushort((words[j] & 127) | ((words[j] & 128) << 8) | (e << 7));
+            }
+        """,
+    )
+
+
+def join_kv(pair: mx.array, k: mx.array, v: mx.array) -> tuple[mx.array, mx.array]:
+    """Decode directly into attention's combined input, without a second full prefix."""
+    if pair.dtype != mx.uint32:
+        return mx.concatenate([pair[0], k], axis=2), mx.concatenate([pair[1], v], axis=2)
+
+    n = pair.shape[3] + k.shape[2]
+    keys, values = _unpack_join()(
+        inputs=[pair, k.view(mx.uint16), v.view(mx.uint16)], grid=(n * 64, 2, 1), threadgroup=(128, 1, 1),
+        output_shapes=[(1, 1, n, 512)] * 2, output_dtypes=[mx.uint16] * 2,
+    )
+    return keys.view(mx.bfloat16), values.view(mx.bfloat16)
