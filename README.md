@@ -30,13 +30,35 @@ uv run --frozen server.py
 | [`sunbeam-medium`](bench/results/model-sunbeam-medium-arc.json) (기본) | 92.8% | 90.8% | 90.2% | 100.0% | 579 / 1,850ms | 1.85GB |
 | [`sunbeam-low`](bench/results/model-sunbeam-low-arc.json) | 90.7% | 90.0% | 85.2% | 100.0% | 364 / 805ms | 1.40GB |
 
-같은 PC의 omp 19.8.6 세션에서 `sunbeam-medium`이 도구 출력을 줄인 결과입니다. 명령마다 한 번씩만 실행했으므로 평균 절감률이 아닙니다.
+같은 PC의 omp 19.8.6과 omo 5.1.193에서 새 세션을 열어 잰 값입니다. 명령마다 한 번씩만 실행했으므로 평균 절감률이 아닙니다. 토큰은 omp가 기록한 값과, omo는 Qwen3 토크나이저로 센 값이라 두 도구끼리 비교할 수 없습니다.
 
-| 도구 출력 | 원본 토큰 | 전달 토큰 | 절감률 | 채점 시간 |
+| 도구 출력 | omp 원본 → 전달 | omp 절감률 | omo 원본 → 전달 | omo 절감률 |
 | --- | ---: | ---: | ---: | ---: |
-| 오류가 섞인 빌드 로그 264줄 | 4,570 | 922 | 79.8% | 1.39초 |
-| `server.py` 전체 | 2,959 | 624 | 78.9% | 1.00초 |
-| 짧은 `git log` | 18 | 18 | 0% | 채점하지 않음 |
+| 오류가 섞인 빌드 로그 264줄 | 4,570 → 908 | 80.1% | 5,216 → 1,581 | 69.7% |
+| `server.py` 전체 | 2,990 → 633 | 78.8% | 3,060 → 926 | 69.7% |
+| `grep` 결과 602줄 | 14,065 → 506 | 96.4% | 10,963 → 2,739 | 75.0% |
+| 짧은 `git log` | 37 → 37 | 0% | 42 → 42 | 0% |
+
+602줄 `grep`은 단독으로 채점했을 때 3.4초가 걸렸습니다. 다른 세션 세 개와 동시에 채점했을 때는 5초 제한을 넘어 omp가 랭킹 없이 잘랐고, 모델이 답을 찾지 못했습니다.
+
+### omo에서 쓰기
+
+omo에는 Spotlight가 없어 [`omo.ts`](omo.ts)가 같은 서버로 긴 도구 출력을 직접 줄입니다. `uv sync --locked`와 `arc_runtime.py`를 먼저 실행하고 확장 폴더에 링크하세요. 링크를 지우면 해제됩니다.
+
+```sh
+ln -s "$PWD/omo.ts" ~/.omo/agent/extensions/local-spotlight.ts
+```
+
+- 6,000자와 40줄이 넘는 `eval`, `bash`, `grep` 등의 결과만 줄입니다. 편집에 원문이 필요한 `read`와, eval 코드가 안에서 부른 도구의 결과는 줄이지 않습니다.
+- 원문은 `~/.cache/omp-local-spotlight/omo`에 7일 동안 보관하고 줄인 출력 끝에 경로를 적습니다. 채점하지 못하면 원문을 그대로 전달합니다.
+- 세션 안에서 `/local-spotlight on|off|status`로 끄거나 절감률을 볼 수 있습니다.
+
+omp는 기본으로 출력의 5%를 원문으로 보내고 15%를 채점하지 않습니다. 모두 채점하려면 다음을 실행하세요.
+
+```sh
+omp config set spotlight.experiment.holdout 0
+omp config set spotlight.experiment.scoreFree 0
+```
 
 ### Arc에 맞춘 부분
 
