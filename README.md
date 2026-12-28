@@ -154,6 +154,16 @@ uv sync --locked
 uv run --frozen server.py --model vulkan-qwen3-1.7b
 ```
 
+### omo에서 사용하기
+
+omo에는 Spotlight가 없어 [omo.ts](omo.ts)가 `eval`의 긴 출력(8,000자, 40줄 이상)을 같은 서버로 채점해 약 4,000자로 줄입니다. 셀 안에서 부른 도구의 결과와 `read`는 바꾸지 않습니다. 원문은 `/tmp/omo-spotlight-UID`에 남기고 그 경로를 출력 끝에 적습니다. 서버가 없거나 5초 안에 답하지 않으면 원문을 그대로 전달합니다.
+
+```sh
+echo "export { default } from \"$PWD/omo.ts\";" > ~/.omo/agent/extensions/local-spotlight.js
+```
+
+이 파일을 지우면 꺼집니다.
+
 ### MacBook Pro M1 Max 측정
 
 Linux 7.3.0, Mesa 27.0.0-devel의 Borealis 드라이버에서 표준 평가 161건을 실행했습니다.
@@ -170,7 +180,7 @@ Linux 7.3.0, Mesa 27.0.0-devel의 Borealis 드라이버에서 표준 평가 161�
 
 ## 출처와 라이선스
 
-이 포크는 원본에 Linux용 Vulkan 백엔드(`vulkan_*`)를 추가하고, 이를 연결하도록 확장, 서버, 모델 목록, 순위 창, 평가 스크립트와 의존성을 수정했습니다. 추가한 코드는 MIT 라이선스를 따르며 Sunbeam 코드는 수정하지 않았습니다.
+이 포크는 원본에 Linux용 Vulkan 백엔드(`vulkan_*`)와 omo 확장(`omo.ts`)을 추가하고, 이를 연결하도록 확장, 서버, 모델 목록, 순위 창, 평가 스크립트와 의존성을 수정했습니다. 추가한 코드는 MIT 라이선스를 따르며 Sunbeam 코드는 수정하지 않았습니다.
 
 - [Snazzie/omp-local-spotlight-ranking](https://github.com/Snazzie/omp-local-spotlight-ranking/tree/b4ca1c184d9fe8797e60cfa8ed6656d58b0b305a)의 확장과 로컬 서버를 기반으로 만들었습니다. 원본의 [MIT 저작권 고지](LICENSE)를 보존했습니다.
 - [Alexander Nicholson의 Sunbeam 1 Tiny](https://huggingface.co/alexandernicholson/sunbeam-1-tiny/tree/a6d6fd088b6dd351fcf74deec42318e86d4e2c72)와 [원본 추론 코드](https://huggingface.co/alexandernicholson/sunbeam-1-tiny/blob/a6d6fd088b6dd351fcf74deec42318e86d4e2c72/inference.py)를 MLX로 이식했습니다. 모델, 이식 코드와 파생물에는 [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) 조건을 따릅니다. 원본의 MIT 고지가 이 조건을 대체하지 않습니다.
