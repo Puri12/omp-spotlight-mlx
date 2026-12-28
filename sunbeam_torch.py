@@ -7,6 +7,7 @@ Licensed under CC BY-NC-SA 4.0: https://creativecommons.org/licenses/by-nc-sa/4.
 
 import json
 import math
+import re
 import time
 from dataclasses import dataclass
 
@@ -29,6 +30,11 @@ QUERY_TOKENS = 2048
 # oneDNN compiles a kernel for every new tensor shape, which takes longer than the ranking itself.
 DOCUMENT_STEP = 512
 SMALLEST_QUERY = 64
+# About as much as the medium level reads in half of omp's 5 seconds. Longer output is read by the lowest level's layers.
+LONG_TOKENS = 12_000
+# Every digit is a token, so times can be more than half of a log.
+TIMESTAMP = re.compile(r"\d{4}-\d\d-\d\d[T ]\d\d:\d\d:\d\d(?:[.,]\d+)?(?:Z|[+-]\d\d:?\d\d)? ?|^[A-Z][a-z]{2} [ \d]\d \d\d:\d\d:\d\d ")
+CLOCK = re.compile(r"\d\d:\d\d")
 
 
 def document_size(length):
@@ -49,6 +55,7 @@ class Document:
     length: int
     line_ids: torch.Tensor
     counts: torch.Tensor
+    depth: int
     # Per layer that owns them, the keys and values a question can attend to.
     states: dict
 
@@ -133,8 +140,10 @@ class SunbeamScorer:
                             value = value[:width]
                         self.weights[name] = value.to(self.device, torch.float32 if "norm" in name else torch.bfloat16)
         with safe_open(folder / "sunbeam_heads.safetensors", framework="pt") as file:
-            prefix = f"L{self.depth}."
-            self.head = ReadoutHead({key.removeprefix(prefix): file.get_tensor(key) for key in file.keys() if key.startswith(prefix)})
+            self.exits = {
+                depth: ReadoutHead({key.removeprefix(f"L{depth}."): file.get_tensor(key) for key in file.keys() if key.startswith(f"L{depth}.")})
+                for depth in {self.cfg["exit_depths"][0], self.depth}
+            }
 
     def rotation(self, positions, width, theta, share):
         rotated = int(width * share)
@@ -151,6 +160,9 @@ class SunbeamScorer:
 
     def encode(self, texts):
         return [row.ids for row in self.tokenizer.encode_batch(texts, add_special_tokens=False)]
+
+    def encode_lines(self, items):
+        return self.encode([item + "\n" for item in items[:-1]] + items[-1:])
 
     def linear(self, name, x):
         return F.linear(x, self.weights[name + ".weight"])
@@ -204,17 +216,17 @@ class SunbeamScorer:
         mask[0, :, :, :step] = False
         return self.attend(q.unflatten(0, (-1, step)), k, v, mask).flatten(0, 1)
 
-    def read(self, rows, digest):
+    def read(self, rows, digest, depth):
         """The document's states, which no question can change."""
         ids = [self.cfg["bos_token_id"], *(token for row in rows for token in row)]
         length, size = len(ids), document_size(len(ids))
         h, extra = self.embed(torch.tensor(ids + [0] * (size - length)))
         real = torch.arange(size, device=self.device) < length
         kept, shared = {}, {}
-        for i in range(self.depth):
+        for i in range(depth):
             x = self.norm(f"layers.{i}.input_layernorm", h)
             source, sliding = self.sources[i], self.cfg["layer_types"][i] == "sliding_attention"
-            last = i == self.depth - 1
+            last = i == depth - 1
             if source == i:
                 k, v = self.keys(i, x, 0), None if last else self.values(i, x)
                 shared[i] = k, v
@@ -228,7 +240,7 @@ class SunbeamScorer:
             h = self.finish(i, h, attended, extra)
         counts = [len(row) for row in rows]
         line_ids = torch.repeat_interleave(torch.arange(len(rows)), torch.tensor(counts))
-        return Document(digest, length, line_ids.to(self.device), torch.tensor(counts, dtype=torch.float32), kept)
+        return Document(digest, length, line_ids.to(self.device), torch.tensor(counts, dtype=torch.float32), depth, kept)
 
     def ask(self, document, query):
         """One 0-1 score per line of the document."""
@@ -239,10 +251,10 @@ class SunbeamScorer:
         behind = row - row.T
         asked = (row >= len(self.prefix)) & (row < len(ids))
         features, shared = [], {}
-        for i in range(self.depth):
+        for i in range(document.depth):
             x = self.norm(f"layers.{i}.input_layernorm", h)
             source, sliding = self.sources[i], self.cfg["layer_types"][i] == "sliding_attention"
-            last = i == self.depth - 1
+            last = i == document.depth - 1
             if source == i:
                 shared[i] = self.keys(i, x, length), None if last else self.values(i, x)
             q = self.queries(i, x, length)
@@ -258,7 +270,7 @@ class SunbeamScorer:
             mask = torch.cat([visible, (behind >= 0) & (behind < self.sliding) if sliding else behind >= 0], -1)
             k, v = (torch.cat(pair)[None] for pair in zip(before, own))
             h = self.finish(i, h, self.attend(q[None], k, v, mask[None, None])[0], extra)
-        return self.head(torch.cat(features, -1).cpu(), document.counts, length)
+        return self.exits[document.depth](torch.cat(features, -1).cpu(), document.counts, length)
 
     def line_features(self, q, keys, own, document, real, causal, asked):
         """Four statistics per head of how the question's tokens attend to each line."""
@@ -292,9 +304,12 @@ class SunbeamScorer:
                 answer += self.ask(self.document, query).tolist()
             return scores, sum(map(len, queries))
         self.document = None
-        rows = self.encode([item + "\n" for item in items[:-1]] + items[-1:])
+        rows = self.encode_lines(items)
+        if sum(map(len, rows)) > LONG_TOKENS and not any(map(CLOCK.search, [*probes, context])):
+            rows = self.encode_lines([TIMESTAMP.sub("", item) for item in items])
+        depth = min(self.exits) if sum(map(len, rows)) > LONG_TOKENS else self.depth
         for end, size, window in token_windows(rows, WINDOW_TOKENS):
-            document = self.read(window, digest)
+            document = self.read(window, digest, depth)
             for answer, query in zip(scores, queries):
                 answer += self.ask(document, query).tolist()
             tokens += size + sum(map(len, queries))

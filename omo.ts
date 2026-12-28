@@ -15,8 +15,9 @@ const ROOT = path.dirname(fs.realpathSync(fileURLToPath(import.meta.url)));
 const HOME = path.join(process.env.XDG_CACHE_HOME || path.join(os.homedir(), ".cache"), "omp-local-spotlight");
 const ORIGINALS = path.join(HOME, "omo");
 const KEEP_ORIGINALS_MS = 7 * 24 * 60 * 60_000;
-/** Not `read`: an edit needs the exact text of the file. */
-const TOOLS = ["eval", "bash", "powershell", "bash_output", "grep", "webfetch"];
+const TOOLS = ["eval", "bash", "powershell", "bash_output", "grep", "webfetch", "read"];
+/** The only files `read` may shorten, and only when read whole: an edit needs the exact text of the others. */
+const LOG_FILE = /\.(log|out|err|txt|jsonl|csv|tsv)$/i;
 const PROBE = "To get {intent}, the key line is: `";
 const MIN_CHARS = 6_000;
 const MIN_LINES = 40;
@@ -47,6 +48,14 @@ function removeOldOriginals(): void {
 		const folder = path.join(ORIGINALS, name);
 		if (Date.now() - fs.statSync(folder).mtimeMs > KEEP_ORIGINALS_MS) fs.rmSync(folder, { recursive: true, force: true });
 	}
+}
+
+/** Tools can finish together, and each request has 5 seconds from when it arrives, so they are sent one by one. */
+let ranking: Promise<unknown> = Promise.resolve();
+function rankInTurn(...request: Parameters<typeof rank>): ReturnType<typeof rank> {
+	const turn = ranking.then(() => rank(...request));
+	ranking = turn;
+	return turn;
 }
 
 async function rank(items: string[], source: string, task: string, intent: string, signal?: AbortSignal): Promise<number[] | undefined> {
@@ -125,7 +134,8 @@ export default function localSpotlight(pi: ExtensionAPI): void {
 			// Any other result goes to code in an eval cell that called the tool, which needs all of it.
 			if (!asked.delete(event.toolCallId) || !on) return;
 			const input = event.input as Record<string, unknown>;
-			const source = String(input.command ?? input.code ?? input.pattern ?? input.url ?? "");
+			if (event.toolName === "read" && (!LOG_FILE.test(String(input.path)) || input.offset || input.limit)) return;
+			const source = String(input.command ?? input.code ?? input.pattern ?? input.url ?? input.path ?? "");
 			// Someone reading an original back wants what was cut.
 			if (source.includes(ORIGINALS)) return;
 			const intent = String(input.summary ?? input.description ?? "") || task;
@@ -138,7 +148,7 @@ export default function localSpotlight(pi: ExtensionAPI): void {
 					content.push(part);
 					continue;
 				}
-				const scores = await rank(lines, source, task, intent, ctx.signal);
+				const scores = await rankInTurn(lines, source, task, intent, ctx.signal);
 				if (!scores) {
 					total.unranked++;
 					content.push(part);
