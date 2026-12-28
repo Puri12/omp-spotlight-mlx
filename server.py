@@ -254,6 +254,10 @@ def main(model, host="127.0.0.1", prefer=None, cloud_url=None):
         from sunbeam_worker import SunbeamWorker
 
         scorer = worker = SunbeamWorker(folder, model)
+    elif model.startswith("sunbeam-"):
+        from model import sunbeam_scorer
+
+        scorer = sunbeam_scorer(folder, model)
     elif model.startswith("mlx-sunbeam-"):
         from sunbeam_mlx import SunbeamScorer, configure_runtime
 

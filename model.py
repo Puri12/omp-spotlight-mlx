@@ -21,16 +21,21 @@ DEFAULT = "qwen3-1.7b"
 MINICPM = "openbmb/MiniCPM5-1B-Base"
 SUNBEAM = "alexandernicholson/sunbeam-1-tiny"
 ADAPTIVE = "mlx-sunbeam-adaptive-4bit"
+sunbeam = Model(SUNBEAM, "a6d6fd088b6dd351fcf74deec42318e86d4e2c72", None)
 if sys.platform == "darwin" and platform.machine() == "arm64":
     MODELS["mlx-qwen3-1.7b"] = MODELS[DEFAULT]
     MODELS["mlx-minicpm5-1b-8bit"] = Model(
         MINICPM, "777abd79fbb0d0d60c7c7b6d69d3f2c904b2f987", HERE / "heads-minicpm5-1b-8bit.json"
     )
-    sunbeam = Model(SUNBEAM, "a6d6fd088b6dd351fcf74deec42318e86d4e2c72", None)
     MODELS[ADAPTIVE] = sunbeam
     for suffix in ("", "-8bit", "-4bit"):
         for level in ("low", "medium", "high"):
             MODELS[f"mlx-sunbeam-{level}{suffix}"] = sunbeam
+else:
+    for level in ("low", "medium", "high"):
+        MODELS[f"sunbeam-{level}"] = sunbeam
+if sys.platform == "linux":
+    DEFAULT = "sunbeam-medium"
 FILES = ("config.json", "tokenizer.json", "tokenizer_config.json", "vocab.json", "merges.txt")
 WEIGHTS = ("model.safetensors",)
 QWEN35_WEIGHTS = ("model.safetensors.index.json", "model.safetensors-00001-of-00001.safetensors")
@@ -38,6 +43,10 @@ QWEN35_WEIGHTS = ("model.safetensors.index.json", "model.safetensors-00001-of-00
 
 def sunbeam_scorer(folder: pathlib.Path, choice: str):
     """Only import the selected engine inside the inference process."""
+    if choice.startswith("sunbeam-"):
+        from sunbeam_torch import SunbeamScorer
+
+        return SunbeamScorer(folder, choice.removeprefix("sunbeam-"))
     if choice == ADAPTIVE:
         from sunbeam_student import AdaptiveScorer
 

@@ -48,15 +48,20 @@ const MLX_MODELS = [
 		})),
 	),
 ] as const;
+const TORCH_SUNBEAM_MODELS = ["low", "medium", "high"].map(level => ({
+	value: `sunbeam-${level}`,
+	label: `Sunbeam 1 Tiny ${level}`,
+	description: "Noncommercial use only (CC BY-NC-SA 4.0); 5.3 GB download",
+}));
 const LOCAL_MODELS = [
 	{ value: "qwen3-1.7b", label: "Qwen3 1.7B", description: "Fewest new tokens in the omp benchmark; 3.4 GB download, 3.6 GB of GPU memory" },
 	{ value: "granite-4.0-1b", label: "Granite 4.0 1B", description: "Finds slightly more of the relevant lines, but slower; 3.3 GB download, 3.4 GB of GPU memory" },
 	{ value: "qwen3.5-0.8b", label: "Qwen3.5 0.8B", description: "Misses more lines; 1.7 GB download, 2 GB of GPU memory" },
-	...(supportsMLX ? MLX_MODELS : []),
+	...(supportsMLX ? MLX_MODELS : TORCH_SUNBEAM_MODELS),
 ];
 const isMLX = (model: string) => MLX_MODELS.some(({ value }) => value === model);
-// A saved MLX choice is still local if the settings move to another machine.
-const isLocal = (model: string) => isMLX(model) || LOCAL_MODELS.some(({ value }) => value === model);
+// A saved choice is still local if the settings move to a machine that cannot run it.
+const isLocal = (model: string) => [...MLX_MODELS, ...TORCH_SUNBEAM_MODELS, ...LOCAL_MODELS].some(({ value }) => value === model);
 
 /**
  * The choices /settings offers: the local models, then what the signed-in providers offer now. The
@@ -101,7 +106,7 @@ const cfgModel =
 	register({
 		id: MODEL_SETTING,
 		type: "string",
-		default: LOCAL_MODELS[0].value,
+		default: process.platform === "linux" ? "sunbeam-medium" : LOCAL_MODELS[0].value,
 		ui: {
 			tab: "tools",
 			label: "Local Spotlight Ranking: Model",
@@ -254,6 +259,11 @@ async function launch(
 		show("installing");
 		const result = await run("uv", ["sync"], false).exited;
 		if (result !== 0) throw new Error(`uv sync failed (${result}); see ${LOG}`);
+	}
+	if (process.platform === "linux") {
+		show("installing");
+		const result = await run(PYTHON, ["arc_runtime.py"], false).exited;
+		if (result !== 0) throw new Error(`Intel GPU libraries could not be prepared (${result}); see ${LOG}`);
 	}
 	if (mine !== generation) return;
 	show("loading");

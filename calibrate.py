@@ -4,6 +4,7 @@ usage: calibrate.py [1.7B|granite-1B|3.5-0.8B|3.5-2B|granite-350M|0.6B|coder-1.5
        calibrate.py mlx-qwen3-1.7b|mlx-minicpm5-1b-8bit   (use saved heads; append --heads-only to recalibrate)
        calibrate.py mlx-sunbeam-{low,medium,high}[-8bit|-4bit]  (use released heads and query template)
        calibrate.py mlx-sunbeam-adaptive-4bit  (adaptive scorer on the Python/log benchmark)
+       calibrate.py sunbeam-{low,medium,high}  (the same released heads on PyTorch; an Intel GPU's results end in -arc)
 """
 
 import ast
@@ -171,11 +172,11 @@ def saved_at_90(groups):
 def main():
     size = sys.argv[1] if len(sys.argv) > 1 else "1.7B"
     mlx = size.startswith("mlx-")
-    sunbeam = size.startswith("mlx-sunbeam-")
+    sunbeam = size.removeprefix("mlx-").startswith("sunbeam-")
     four_bit = sunbeam and size.endswith("-4bit")
     if sunbeam and sys.argv[2:]:
         sys.exit("Sunbeam does not support local head calibration")
-    model, revision, heads_file = (MODELS if mlx else SIZES)[size]
+    model, revision, heads_file = (MODELS if mlx or sunbeam else SIZES)[size]
     folder = fetch(model, revision)
     rng = random.Random(7)
     calibration = samples(CALIBRATION_MODULES, CALIBRATION_FAILURES, rng)
@@ -196,16 +197,21 @@ def main():
             scorer = MLXScorer(folder, heads_file)
         stats, gpu = mx, mx.device_info()["device_name"]
     else:
-        import torch
-        from scorer import Scorer
+        if sunbeam:
+            scorer = sunbeam_scorer(folder, size)
+        else:
+            from scorer import Scorer
 
-        calibrate(calibration, Scorer(folder), heads_file)
-        torch.cuda.empty_cache()
-        scorer = Scorer(folder, heads_file)
-        stats, gpu = torch.cuda, torch.cuda.get_device_name()
+            calibrate(calibration, Scorer(folder), heads_file)
+            scorer = Scorer(folder, heads_file)
+        import torch
+
+        stats = torch.xpu if torch.xpu.is_available() else torch.cuda
+        stats.empty_cache()
+        gpu = stats.get_device_name()
     heldout = samples(HELDOUT_MODULES, HELDOUT_FAILURES, rng)
     # A held-out document must never hit a prefix left by the warmup.
-    scorer.score(calibration[0][1] if four_bit else heldout[0][1], [PROBE])
+    scorer.score(calibration[0][1] if four_bit or (sunbeam and not mlx) else heldout[0][1], [PROBE])
     if mlx:
         stats.reset_peak_memory()
     else:
@@ -242,7 +248,8 @@ def main():
     if adaptive:
         print(f"\nheld-out: {len(heldout)} samples; student: {routes.count('student')}; Medium: {routes.count('medium')}")
     else:
-        print(f"\nheld-out: {len(heldout)} samples; layers run: {len(scorer.model.layers)}")
+        layers = scorer.depth if sunbeam else len(scorer.model.layers)
+        print(f"\nheld-out: {len(heldout)} samples; layers run: {layers}")
     summary = {}
     for (group, name), rows in sorted(results.items()):
         aucs, recalls = zip(*rows)
@@ -271,7 +278,9 @@ def main():
                          memory={f"after_{len(heldout)}": memory},
                          readout="fp32", seed=7, p95_ms=round(sorted(times)[math.ceil(len(times) * .95) - 1], 2),
                          over_5s=sum(t > 5000 for t in times))
-    suffix = "-optimized" if four_bit else ""
+    elif sunbeam:
+        facts.update(torch=torch.__version__, layers=layers, precision="bf16", times_ms=[round(t, 2) for t in times], tokens=sizes)
+    suffix = "-optimized" if four_bit else "-arc" if not mlx and stats is torch.xpu else ""
     (RESULTS / f"model-{size}{suffix}.json").write_text(json.dumps({**facts, "results": summary}, indent=1))
 
 

@@ -4,11 +4,11 @@
 	"private": true,
 	"type": "module",
 	"omp": {
-		"description": "Rank tool output locally with Sunbeam 1 Tiny and MLX on Apple Silicon",
+		"description": "Rank tool output locally with Sunbeam 1 Tiny on Intel Arc or Apple Silicon",
 		"extensions": [
 			"./index.ts"
 		]
 	},
-	"description": "Local Spotlight ranking for omp with a 4-bit MLX runtime and measured Apple Silicon benchmarks",
+	"description": "Local Spotlight ranking for omp on Intel Arc (PyTorch XPU) and Apple Silicon (MLX), with measured benchmarks",
 	"license": "(MIT AND CC-BY-NC-SA-4.0)"
 }

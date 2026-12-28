@@ -1,12 +1,50 @@
 # omp-spotlight-mlx
 
-[omp](https://omp.sh)가 파일, 검색 결과, 테스트 로그를 줄일 때 질문에 필요한 줄을 찾는 로컬 랭커입니다. Apple Silicon에서 [Sunbeam 1 Tiny](https://huggingface.co/alexandernicholson/sunbeam-1-tiny)를 MLX와 Metal로 실행합니다. 문장을 생성하지 않고 입력 순서대로 줄마다 점수를 돌려줍니다.
+[omp](https://omp.sh)가 파일, 검색 결과, 테스트 로그를 줄일 때 질문에 필요한 줄을 찾는 로컬 랭커입니다. [Sunbeam 1 Tiny](https://huggingface.co/alexandernicholson/sunbeam-1-tiny)를 Apple Silicon에서는 MLX와 Metal로, [Intel Arc](#intel-arclinux에서-쓰기)에서는 PyTorch XPU로 실행합니다. 문장을 생성하지 않고 입력 순서대로 줄마다 점수를 돌려줍니다.
 
-**추천 모델은 `mlx-sunbeam-medium-4bit`입니다.** M5 Pro에서 새 문서 161건의 응답시간 중앙값은 232.68ms였습니다. 같은 문서에 다른 질문을 하면 저장해 둔 문맥을 재사용해 별도 측정에서 13.15ms가 걸렸습니다. 새 문서까지 24.29ms 안에 처리하려던 목표에는 도달하지 못했습니다.
+**Mac의 추천 모델은 `mlx-sunbeam-medium-4bit`입니다.** M5 Pro에서 새 문서 161건의 응답시간 중앙값은 232.68ms였습니다. 같은 문서에 다른 질문을 하면 저장해 둔 문맥을 재사용해 별도 측정에서 13.15ms가 걸렸습니다. 새 문서까지 24.29ms 안에 처리하려던 목표에는 도달하지 못했습니다.
 
 > Sunbeam 원본과 이식한 부분에는 [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/)이 적용됩니다. 비상업적 용도로만 사용하세요. 원본 모델 가중치는 저장소에 포함하지 않습니다.
 
-## 로그 한 개로 실행하기
+## Intel Arc(Linux)에서 쓰기
+
+이 브랜치는 원본을 수정해 Intel Arc GPU에서도 같은 모델을 실행합니다. PyTorch XPU를 쓰며 MLX와 Metal은 필요 없습니다. ThinkPad E14 Gen 7(Core Ultra 7 258V, Arc 130V/140V, 메모리 30GB 공유), Omarchy에서만 확인했습니다.
+
+```sh
+uv sync --locked
+uv run --frozen arc_runtime.py
+uv run --frozen server.py
+```
+
+- Linux의 기본 모델은 `sunbeam-medium`입니다. 더 빠른 `sunbeam-low`, 품질 차이를 재지 않은 `sunbeam-high`와 기존 Qwen, Granite 모델도 고를 수 있습니다. 첫 실행에서 원본 가중치 5.3GB를 내려받습니다.
+- `arc_runtime.py`는 시스템에 Intel compute 런타임이 없을 때만 Arch 패키지를 받아 pacman 서명을 확인하고 `~/.cache/omp-local-spotlight/intel-gpu`에 풉니다. sudo나 시스템 설치가 필요 없고, 이 폴더를 지우면 되돌아갑니다. 다른 배포판에서는 `intel-compute-runtime`과 Level Zero loader를 직접 설치하세요.
+- 확장으로 쓰면 위 과정이 자동으로 실행됩니다.
+- x86_64 Linux에서는 XPU용 PyTorch를 설치하므로 이 브랜치는 Linux의 NVIDIA GPU를 지원하지 않습니다.
+
+### Arc 측정 결과
+
+[표준 평가](calibrate.py) 161건을 매번 새 문서로 잰 값입니다. 토큰 수 중앙값은 2,940입니다.
+
+| 모델 | Recall@25% | 함수 찾기 | 한 줄 찾기 | 로그 오류 찾기 | 중앙값 / 최대 | PyTorch 메모리 최대 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| [`sunbeam-medium`](bench/results/model-sunbeam-medium-arc.json) (기본) | 92.8% | 90.8% | 90.2% | 100.0% | 579 / 1,850ms | 1.85GB |
+| [`sunbeam-low`](bench/results/model-sunbeam-low-arc.json) | 90.7% | 90.0% | 85.2% | 100.0% | 364 / 805ms | 1.40GB |
+
+같은 PC의 omp 19.8.6 세션에서 `sunbeam-medium`이 도구 출력을 줄인 결과입니다. 명령마다 한 번씩만 실행했으므로 평균 절감률이 아닙니다.
+
+| 도구 출력 | 원본 토큰 | 전달 토큰 | 절감률 | 채점 시간 |
+| --- | ---: | ---: | ---: | ---: |
+| 오류가 섞인 빌드 로그 264줄 | 4,570 | 922 | 79.8% | 1.39초 |
+| `server.py` 전체 | 2,959 | 624 | 78.9% | 1.00초 |
+| 짧은 `git log` | 18 | 18 | 0% | 채점하지 않음 |
+
+### Arc에 맞춘 부분
+
+- [`sunbeam_torch.py`](sunbeam_torch.py): 원본 PyTorch 추론을 고쳤습니다. oneDNN은 처음 보는 텐서 모양마다 커널을 컴파일하므로 입력을 몇 가지 길이로 맞추고 채운 자리는 가립니다. 문서 계산은 질문과 분리해 같은 문서에서 재사용합니다. 3.5GB의 토큰 표는 디스크에 두고 필요한 행만 읽습니다.
+- [`arc_runtime.py`](arc_runtime.py): 컴파일한 커널을 디스크에 보관하고, 해제한 버퍼를 드라이버가 쥐고 있지 않게 합니다. 이 기기에서 문서 18건 뒤 GPU 메모리가 3.2GB에서 1.9GB로 줄었고 문서당 시간은 조금 늘었습니다.
+- 원본 추론과 10개 문서를 비교했을 때 Medium의 Recall은 모두 같았습니다. 점수 차이는 최대 0.03이었고, 한 문서에서는 1위 줄이 달랐습니다.
+
+## 로그 한 개로 실행하기 (Apple Silicon)
 
 Apple Silicon Mac과 [uv](https://docs.astral.sh/uv/)가 필요합니다. 저장소의 `.python-version`은 실험에 사용한 Python 3.11을 선택합니다. 다음 명령은 저장소 루트에서 실행합니다. 처음에는 Hugging Face에서 원본 모델 약 5.3GB를 내려받고 4비트 파일을 만듭니다. 다운로드와 변환 시간은 아래 추론 수치에 포함하지 않았습니다.
 
@@ -30,14 +68,14 @@ Sunbeam 1 Tiny (medium) | max_ev=0.7346 | kept 1/3 lines
 
 ## omp에서 사용하기
 
-기존 `omp-local-spotlight-ranking`과 설정 키와 포트가 같습니다. 두 확장을 동시에 활성화하지 마세요. 기존 설정은 그대로 읽으며, 새 설치에서는 로컬 랭킹이 꺼져 있고 모델 기본값은 `qwen3-1.7b`입니다.
+기존 `omp-local-spotlight-ranking`과 설정 키와 포트가 같습니다. 두 확장을 동시에 활성화하지 마세요. 기존 설정은 그대로 읽으며, 새 설치에서는 로컬 랭킹이 꺼져 있고 모델 기본값은 `qwen3-1.7b`, Linux에서는 `sunbeam-medium`입니다.
 
 ```sh
 omp plugin link "$PWD"
 omp plugin doctor
 ```
 
-새 omp 세션에서 모델을 먼저 선택하고 랭킹을 켭니다.
+새 omp 세션에서 모델을 먼저 선택하고 랭킹을 켭니다. Linux에서는 첫 줄의 모델을 `sunbeam-medium`으로 바꾸거나 생략합니다.
 
 ```text
 /local-spotlight-ranking mlx-sunbeam-medium-4bit
@@ -145,6 +183,6 @@ PY
 ## 출처와 라이선스
 
 - [Snazzie/omp-local-spotlight-ranking](https://github.com/Snazzie/omp-local-spotlight-ranking/tree/b4ca1c184d9fe8797e60cfa8ed6656d58b0b305a)의 확장과 로컬 서버를 기반으로 만들었습니다. 원본의 [MIT 저작권 고지](LICENSE)를 보존했습니다.
-- [Alexander Nicholson의 Sunbeam 1 Tiny](https://huggingface.co/alexandernicholson/sunbeam-1-tiny/tree/a6d6fd088b6dd351fcf74deec42318e86d4e2c72)와 [원본 추론 코드](https://huggingface.co/alexandernicholson/sunbeam-1-tiny/blob/a6d6fd088b6dd351fcf74deec42318e86d4e2c72/inference.py)를 MLX로 이식했습니다. 모델, 이식 코드와 파생물에는 [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) 조건을 따릅니다. 원본의 MIT 고지가 이 조건을 대체하지 않습니다.
+- [Alexander Nicholson의 Sunbeam 1 Tiny](https://huggingface.co/alexandernicholson/sunbeam-1-tiny/tree/a6d6fd088b6dd351fcf74deec42318e86d4e2c72)와 [원본 추론 코드](https://huggingface.co/alexandernicholson/sunbeam-1-tiny/blob/a6d6fd088b6dd351fcf74deec42318e86d4e2c72/inference.py)를 MLX와 PyTorch XPU(`sunbeam_torch.py`)로 이식하고 수정했습니다. 모델, 이식 코드와 파생물에는 [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) 조건을 따릅니다. 원본의 MIT 고지가 이 조건을 대체하지 않습니다.
 - 모델 구조는 [MLX LM의 Gemma 4 구현](https://github.com/ml-explore/mlx-lm/blob/v0.32.2/mlx_lm/models/gemma4_text.py)을, 융합 커널의 열 배치는 [ippon의 qgemm](https://github.com/sqwishai/ippon/blob/2d6e588d3ec4677a62c30a3bff6d24ccea5debf5/src/ippon/kernels/qgemm.py)을 참고했습니다.
 - `sunbeam_student.npz`와 `sunbeam_evaljs.npz`는 별도 Adaptive 실험용 소형 파일입니다. 위의 Medium 4비트 경로에서는 사용하지 않습니다.

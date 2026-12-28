@@ -1,5 +1,9 @@
 import copy
 
+import arc_runtime
+
+arc_runtime.activate()
+
 import torch
 import torch.nn.functional as F
 from transformers import AttentionInterface, AutoModelForCausalLM, DynamicCache
@@ -66,7 +70,7 @@ class Scorer(Ranking):
         """Without a heads file every layer runs, which calibration needs."""
         self.device = torch.accelerator.current_accelerator(check_available=True)
         if self.device is None:
-            raise SystemExit("no supported GPU: needs an NVIDIA GPU or an Apple Silicon Mac")
+            raise SystemExit("no supported GPU: needs an Intel Arc GPU, an NVIDIA GPU or an Apple Silicon Mac")
         super().__init__(folder, heads_file)
         model = AutoModelForCausalLM.from_pretrained(folder, dtype=torch.bfloat16, attn_implementation="reading")
         self.model = model.model
